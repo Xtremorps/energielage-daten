@@ -1,0 +1,57 @@
+# Vorübergehend: prüft Antwortformate der Datenquellen (wird vor dem Merge entfernt).
+name: Probe
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Abrufen
+        run: |
+          mkdir -p probe; cd probe
+          g() { curl -sS -L -m 40 -A energielage-data-job -o "$1" -w "$1 %{http_code} %{content_type} %{size_download}\n" "$2" >> status.txt || echo "$1 FAIL" >> status.txt; sleep 2; }
+          T=$(date -u +%Y-%m-%d); Y=$(date -u -d '-1 day' +%Y-%m-%d)
+          g ec_price.json "https://api.energy-charts.info/v2/price?bzn=DE-LU&start=$Y&end=$T"
+          sleep 31
+          g ec_public_power.json "https://api.energy-charts.info/v2/public_power?country=de&start=$Y"
+          g ec_cbpf.json "https://api.energy-charts.info/v2/cbpf?country=de&start=$Y"
+          g ec_ren_fc.json "https://api.energy-charts.info/v2/ren_share_forecast?country=de"
+          g ec_signal.json "https://api.energy-charts.info/v2/signal?country=de"
+          g ec_installed.json "https://api.energy-charts.info/v2/installed_power?country=de"
+          g ec_v1_public_power.json "https://api.energy-charts.info/public_power?country=de&start=$Y"
+          g ec_v1_co2.json "https://api.energy-charts.info/co2eq?country=de&start=$Y"
+          g ec_price_next.json "https://api.energy-charts.info/v2/price_next_day?bzn=DE-LU"
+          for f in 4169 410 4359 1223 4067 4068 4071 4066 1225 1226 1227 1228 1201 1202 1224 4387 4170 5097 122 715 ; do
+            g smard_idx_$f.json "https://www.smard.de/app/chart_data/$f/DE/index_hour.json"
+          done
+          g smard_idx_4169_q.json "https://www.smard.de/app/chart_data/4169/DE-LU/index_quarterhour.json"
+          g smard_idx_4169_h.json "https://www.smard.de/app/chart_data/4169/DE-LU/index_hour.json"
+          g the_manual.pdf "https://api.tradinghub.eu/api/dataexport/manual/en"
+          g the_guess1.json "https://datenservice-api.tradinghub.eu/api/evoq/GetAggregierteVerbrauchsdatenTabelle?DatumStart=11-01-2026&DatumEnde=12-03-2026&GasXType_Id=all"
+          g the_page.html "https://tradinghub.eu/en-gb/Publications/Further-Publications/Aggregated-Consumption-Data"
+          # SMARD-Datenreihe für die neuesten Zeitstempel
+          for f in 4169 410 4068; do
+            for r in DE DE-LU; do
+              if [ -s smard_idx_$f.json ] || [ -s smard_idx_4169_h.json ]; then :; fi
+            done
+          done
+          ts=$(jq -r '.timestamps[-1]' smard_idx_4169_h.json 2>/dev/null || echo)
+          [ -n "$ts" ] && g smard_4169_h_last.json "https://www.smard.de/app/chart_data/4169/DE-LU/4169_DE-LU_hour_$ts.json"
+          ts=$(jq -r '.timestamps[-1]' smard_idx_4169_q.json 2>/dev/null || echo)
+          [ -n "$ts" ] && g smard_4169_q_last.json "https://www.smard.de/app/chart_data/4169/DE-LU/4169_DE-LU_quarterhour_$ts.json"
+          ts=$(jq -r '.timestamps[-1]' smard_idx_410.json 2>/dev/null || echo)
+          [ -n "$ts" ] && g smard_410_last.json "https://www.smard.de/app/chart_data/410/DE/410_DE_hour_$ts.json"
+          # Große Dateien kürzen
+          for f in *.json *.html; do s=$(stat -c%s "$f"); if [ "$s" -gt 60000 ]; then head -c 60000 "$f" > "$f.cut"; mv "$f.cut" "$f"; fi; done
+          if [ -f the_manual.pdf ]; then pip install -q pdfminer.six && pdf2txt.py the_manual.pdf > the_manual.txt || true; rm -f the_manual.pdf; fi
+          cat status.txt
+      - name: Ergebnis sichern
+        run: |
+          git config user.name probe; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add probe && git commit -m "Probe-Ergebnis" && git push origin HEAD:${GITHUB_REF_NAME}
