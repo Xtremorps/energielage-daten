@@ -26,4 +26,5 @@ jobs:
       - name: Stromdaten abrufen und prüfen
         run: node scripts/fetch-power.mjs out/v1
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
-        run: scripts/publish.sh "Strom: $(date -u +%Y-%m-%dT%H:%MZ)" power.json
+        run: |
+          scripts/publish.sh "Strom: $(date -u +%Y-%m-%dT%H:%MZ)" power.json

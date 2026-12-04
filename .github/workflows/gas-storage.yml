@@ -53,4 +53,5 @@ jobs:
 
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
         if: steps.key.outputs.ok == 'true'
-        run: scripts/publish.sh "Gas: Gastag $(jq -r .gasDay out/v1/gas-storage.json)" gas-storage.json gas-supply.json
+        run: |
+          scripts/publish.sh "Gas: Gastag $(jq -r .gasDay out/v1/gas-storage.json)" gas-storage.json gas-supply.json

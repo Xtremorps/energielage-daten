@@ -25,4 +25,5 @@ jobs:
       - name: Verlauf abrufen und prüfen
         run: node scripts/fetch-power-history.mjs out/v1
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
-        run: scripts/publish.sh "Strom-Verlauf: $(date -u +%Y-%m-%d)" power-history.json
+        run: |
+          scripts/publish.sh "Strom-Verlauf: $(date -u +%Y-%m-%d)" power-history.json
