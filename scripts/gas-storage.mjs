@@ -1,7 +1,7 @@
 // Umwandlung und Prüfung der GIE-AGSI+-Daten. Ohne Netzwerk, damit testbar.
 
 export const AGSI_BASE = 'https://agsi.gie.eu/api';
-export const HISTORY_DAYS = 400; // reicht für den Vorjahresvergleich
+export const HISTORY_DAYS = 750; // reicht für den Vorjahresvergleich im Diagramm
 
 const num = (v) => {
   if (v === null || v === undefined || v === '' || v === '-') return null;

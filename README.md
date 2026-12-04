@@ -6,7 +6,7 @@ Plausibilität und legen sie im Branch `data` ab. GitHub Pages stellt sie bereit
 
 | Datei | Inhalt | Job |
 | --- | --- | --- |
-| [`v1/gas-storage.json`](https://xtremorps.github.io/energielage-daten/v1/gas-storage.json) | Gasspeicher Deutschland (400 Tage) und EU | „Daten – Gas“, alle 30 Min. |
+| [`v1/gas-storage.json`](https://xtremorps.github.io/energielage-daten/v1/gas-storage.json) | Gasspeicher Deutschland (ca. 2 Jahre) und EU | „Daten – Gas“, alle 30 Min. |
 | [`v1/gas-supply.json`](https://xtremorps.github.io/energielage-daten/v1/gas-supply.json) | Gasverbrauch je Tag (ca. 3 Jahre), Vergleich zum Vorjahr, Reichweite der Speicher in 4 Szenarien | „Daten – Gas“, alle 30 Min. |
 | [`v1/power.json`](https://xtremorps.github.io/energielage-daten/v1/power.json) | Day-Ahead-Preis (15 Min., gestern bis morgen), Strommix, Last, Import/Export je Nachbarland, Ökostrom-Ampel, CO₂-Intensität | „Daten – Strom“, alle 30 Min. |
 | [`v1/power-history.json`](https://xtremorps.github.io/energielage-daten/v1/power-history.json) | Tagesmittel Strompreis (400 Tage), Ökostromanteil je Tag, installierte Leistung seit 2010 | „Daten – Strom-Verlauf“, täglich |
