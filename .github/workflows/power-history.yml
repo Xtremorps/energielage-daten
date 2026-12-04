@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: data-branch
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:

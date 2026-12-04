@@ -12,7 +12,7 @@ permissions:
   contents: write # nur zum Schreiben auf den Branch "data"
 
 concurrency:
-  group: data-branch
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
