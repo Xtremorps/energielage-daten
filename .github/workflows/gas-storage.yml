@@ -1,23 +1,24 @@
-# Holt alle 30 Minuten die Gasspeicherdaten von GIE AGSI+ und legt sie
-# als JSON auf dem Branch "data" ab (öffentlich über GitHub Pages). Der Schlüssel liegt nur als GitHub Secret vor.
-name: Daten – Gasspeicher
+# Holt alle 30 Minuten die Gasspeicherdaten (GIE AGSI+) und den Gasverbrauch
+# (Trading Hub Europe), berechnet die Reichweite und legt alles auf dem Branch
+# "data" ab (öffentlich über GitHub Pages). Der AGSI-Schlüssel liegt nur als Secret vor.
+name: Daten – Gas
 
 on:
   schedule:
     - cron: '7,37 * * * *' # alle 30 Minuten (nicht zur vollen Stunde, da GitHub dann überlastet ist)
-  workflow_dispatch: {} # manuell starten: Actions → "Daten – Gasspeicher" → Run workflow
+  workflow_dispatch: {} # manuell starten: Actions → "Daten – Gas" → Run workflow
 
 permissions:
   contents: write # nur zum Schreiben auf den Branch "data"
 
 concurrency:
-  group: data-gas-storage
+  group: data-branch
   cancel-in-progress: false
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       AGSI_API_KEY: ${{ secrets.AGSI_API_KEY }}
     steps:
@@ -39,31 +40,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Daten abrufen und prüfen
+      - name: Gasspeicher abrufen und prüfen
         if: steps.key.outputs.ok == 'true'
         run: node scripts/fetch-gas-storage.mjs out/v1
+
+      - name: Gasverbrauch abrufen und Reichweite berechnen
+        if: steps.key.outputs.ok == 'true'
+        continue-on-error: true # Gasspeicher trotzdem veröffentlichen
+        run: |
+          git fetch -q origin data && git show FETCH_HEAD:v1/gas-supply.json > previous-gas-supply.json || true
+          node scripts/fetch-gas-supply.mjs out/v1/gas-storage.json previous-gas-supply.json out/v1
 
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
         if: steps.key.outputs.ok == 'true'
         run: |
-          git config --global user.name "energielage-daten"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git fetch origin data; then
-            git worktree add publish FETCH_HEAD
-            cd publish && git checkout -B data
-          else
-            git worktree add --orphan -b data publish
-            cd publish
-          fi
-          mkdir -p v1
-          new=../out/v1/gas-storage.json
-          if [ -f v1/gas-storage.json ] && \
-             cmp -s <(jq -S 'del(.generatedAt)' v1/gas-storage.json) <(jq -S 'del(.generatedAt)' "$new"); then
-            echo "Keine neuen Daten."
-            exit 0
-          fi
-          cp "$new" v1/gas-storage.json
-          touch .nojekyll # GitHub Pages liefert die Dateien unverändert aus
-          git add .nojekyll v1/gas-storage.json
-          git commit -m "Gasspeicher: Gastag $(jq -r .gasDay v1/gas-storage.json)"
-          git push origin data
+          scripts/publish.sh "Gas: Gastag $(jq -r .gasDay out/v1/gas-storage.json)" gas-storage.json gas-supply.json

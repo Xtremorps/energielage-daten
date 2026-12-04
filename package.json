@@ -4,7 +4,11 @@
   "description": "Daten-Job für die App Energielage",
   "scripts": {
     "test": "node --test \"scripts/**/*.test.mjs\"",
-    "gas": "node scripts/fetch-gas-storage.mjs"
+    "gas": "node scripts/fetch-gas-storage.mjs",
+    "power": "node scripts/fetch-power.mjs",
+    "power-history": "node scripts/fetch-power-history.mjs"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

@@ -1,0 +1,30 @@
+# Holt alle 30 Minuten Strompreis, Strommix, Last, Import/Export, Ampel und CO2
+# von Energy-Charts (Fraunhofer ISE, CC BY 4.0; Preise: Bundesnetzagentur | SMARD.de).
+name: Daten – Strom
+
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-branch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Stromdaten abrufen und prüfen
+        run: node scripts/fetch-power.mjs out/v1
+      - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
+        run: |
+          scripts/publish.sh "Strom: $(date -u +%Y-%m-%dT%H:%MZ)" power.json
