@@ -40,7 +40,8 @@ export function parseConsumptionXml(xml) {
     };
     const slp = get(FIELDS.slp);
     const rlm = get(FIELDS.rlm);
-    if (slp === null || rlm === null) continue;
+    // Laufender Gastag: RLM-Werte fehlen oder sind 0 -> Tag ist noch unvollständig
+    if (slp === null || rlm === null || slp <= 0 || rlm <= 0) continue;
     rows.push({ date, slpGWh: round(slp, 1), rlmGWh: round(rlm, 1), totalGWh: round(slp + rlm, 1), status: tag(block, 'Status') ?? '' });
   }
   return rows;
@@ -48,7 +49,7 @@ export function parseConsumptionXml(xml) {
 
 /** Bisherige und neue Tage zusammenführen (neu gewinnt), sortiert, auf maxDays begrenzt. */
 export function mergeConsumption(previous, fresh, maxDays = 1200) {
-  const map = new Map((previous ?? []).map((r) => [r.date, r]));
+  const map = new Map((previous ?? []).filter((r) => r.rlmGWh > 0 && r.slpGWh > 0).map((r) => [r.date, r]));
   for (const r of fresh) map.set(r.date, r);
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-maxDays);
 }

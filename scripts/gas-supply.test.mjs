@@ -28,11 +28,12 @@ test('liest THE-XML und rechnet kWh in GWh um', () => {
 test('überspringt unvollständige Tage', () => {
   const s = xml([row('2026-12-03', 1e9, 2e9)]).replace(/<HGasRLMmT>[^<]*<\/HGasRLMmT>/, '<HGasRLMmT></HGasRLMmT>');
   assert.equal(parseConsumptionXml(s).length, 0);
+  assert.equal(parseConsumptionXml(xml([row('2026-12-04', 1e9, 0, 'preliminary')])).length, 0);
 });
 
 test('führt Verlauf zusammen, neue Werte gewinnen', () => {
   const m = mergeConsumption(
-    [{ date: '2026-12-01', totalGWh: 1 }, { date: '2026-12-02', totalGWh: 2 }],
+    [{ date: '2026-12-01', slpGWh: 1, rlmGWh: 1, totalGWh: 1 }, { date: '2026-12-02', slpGWh: 1, rlmGWh: 1, totalGWh: 2 }],
     [{ date: '2026-12-02', totalGWh: 5 }, { date: '2026-12-03', totalGWh: 3 }],
   );
   assert.deepEqual(m.map((r) => r.totalGWh), [1, 5, 3]);
