@@ -1,0 +1,55 @@
+# Taktgeber: startet die Daten-Jobs zuverlässig alle 30 Minuten.
+#
+# GitHub führt Zeitpläne (schedule) bei hoher Last oft Stunden zu spät aus. Darum startet
+# sich dieser Workflow selbst neu. Die Pause macht der "Wait timer" der Umgebung
+# "takt-30-min" (Settings → Environments); dabei läuft kein Rechner.
+# Der stündliche Zeitplan dient nur dazu, die Kette nach einer Unterbrechung neu zu starten.
+name: Takt
+
+on:
+  schedule:
+    - cron: '22 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  actions: write # nur zum Starten von Workflows in diesem Repository
+
+concurrency: # höchstens eine Kette gleichzeitig
+  group: takt
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: takt-30-min
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Daten-Jobs starten
+        run: |
+          for w in power.yml gas-storage.yml; do
+            gh workflow run "$w" --ref main || echo "::warning::$w konnte nicht gestartet werden."
+          done
+      - name: Nächsten Takt einplanen
+        if: always()
+        run: |
+          created=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          waited=$(( ($(date +%s) - $(date -d "$created" +%s)) / 60 ))
+          # Schutz vor einer Endlosschleife ohne Pause, falls der Wait timer fehlt
+          if [ "$waited" -lt 15 ]; then
+            echo "::warning::Nur $waited Min. gewartet: In der Umgebung takt-30-min fehlt der Wait timer. Kette endet hier."
+            exit 0
+          fi
+          # Wartet schon ein Lauf (z. B. vom Zeitplan), führt dieser die Kette fort
+          waiting=$(gh api "repos/$GH_REPO/actions/workflows/takt.yml/runs?per_page=20" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID)] | length")
+          if [ "$waiting" -gt 0 ]; then echo "Nächster Lauf wartet bereits."; exit 0; fi
+          gh workflow run takt.yml --ref main
+      - name: Zeitpläne aktiv halten (GitHub schaltet sie sonst nach 60 Tagen ohne Aktivität ab)
+        if: always()
+        run: |
+          for w in takt.yml power.yml gas-storage.yml power-history.yml; do
+            gh api -X PUT "repos/$GH_REPO/actions/workflows/$w/enable" || true
+          done
