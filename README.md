@@ -21,6 +21,7 @@ App. API-Schlüssel sind ausschließlich GitHub Secrets ([Einrichtung](docs/agsi
 - Gasverbrauch: **Trading Hub Europe**, aggregierte Verbrauchsdaten (SLP + RLM) über die offizielle XML-Schnittstelle (<https://api.tradinghub.eu>, ohne Schlüssel, mit User-Agent, schonend: nur die letzten 45 Tage je Lauf).
 - Inlandsförderung Gas: **BVEG-Jahresbericht 2025** (4,25 Mrd. m³ ≈ 41 TWh/Jahr, als feste Annahme).
 - Strom: **Energy-Charts** (Fraunhofer ISE, <https://energy-charts.info>), CC BY 4.0. Day-Ahead-Preise laut Energy-Charts: CC BY 4.0 von **Bundesnetzagentur | SMARD.de**.
+- Strom, Ersatzquelle: Fällt Energy-Charts aus, kommen Preise und Strommix direkt von **SMARD.de** (Bundesnetzagentur). Import/Export, Ampel und CO₂ fehlen dann. Ist der Strommix nirgends vollständig, bleibt der letzte vollständige Stand stehen.
 
 ## Reichweite der Gasspeicher – Methode
 

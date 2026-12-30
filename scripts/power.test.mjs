@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildPowerFile, parseV2, toHourly } from './power.mjs';
+import { buildMix, buildPowerFile, parseV2, toHourly } from './power.mjs';
 import { buildPowerHistoryFile, dailyAverages } from './power-history.mjs';
+import { toMW, toV2 } from './smard.mjs';
 
 // Echte Antworten von api.energy-charts.info (abgerufen am 04.12.2026)
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url)));
@@ -95,4 +96,30 @@ test('baut power-history.json', () => {
   assert.ok(f.priceDaily.days.length >= 39);
   assert.equal(f.installed.years.at(-1), 2026);
   assert.ok(f.installed.series.find((s) => s.id === 'solar_ac').values.at(-1) > 50);
+});
+
+test('schneidet Strommix ohne Wind/Solar ab, statt Lücken als 0 zu zählen', () => {
+  const pp = fx('ec_public_power');
+  for (const row of pp.data.slice(48)) row.values.solar = null;
+  const { mix } = buildMix(pp, now);
+  assert.equal(mix.latest.t, Math.round(Date.parse(pp.data[47].timestamp) / 1000));
+  assert.equal(mix.days.at(-1).hours, 12);
+  for (const row of pp.data) row.values.wind_onshore = null;
+  assert.throws(() => buildMix(pp, now), /vollständigen/);
+});
+
+test('SMARD-Daten ergeben denselben Strommix wie Energy-Charts', () => {
+  const ec = fx('ec_public_power');
+  const ids = ['load', 'wind_onshore', 'wind_offshore', 'solar', 'biomass', 'fossil_gas', 'hydro_pumped_storage_consumption'];
+  const series = Object.fromEntries(
+    ids.map((id) => [id, ec.data.map((r) => [Date.parse(r.timestamp), toMW(id, Math.abs(r.values[id]) / 4)])]),
+  );
+  const { mix } = buildMix(toV2(series, 'SMARD'), now);
+  const ref = buildMix(ec, now).mix;
+  assert.equal(mix.latest.byGroupMW.wind_onshore, ref.latest.byGroupMW.wind_onshore);
+  assert.equal(mix.latest.residualLoadMW, ref.latest.residualLoadMW);
+  assert.deepEqual(mix.hourly.pumping, ref.hourly.pumping);
+  assert.equal(mix.days[0].loadGWh, ref.days[0].loadGWh);
+  assert.equal(mix.days[0].netImportGWh, null);
+  assert.ok(mix.latest.renewableShareOfLoadPct > 0);
 });

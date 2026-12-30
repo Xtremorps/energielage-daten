@@ -9,14 +9,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - run: |
-          for u in "/v2/price?bzn=DE-LU" "/price?bzn=DE-LU" "/v2/public_power?country=de" "/v2/signal?country=de" ; do
-            curl -s -m 25 -o /tmp/o -w "EC $u %{http_code} %{time_total} %{errormsg}\n" "https://api.energy-charts.info$u" || true; head -c 200 /tmp/o; echo; done
-          B=https://www.smard.de/app/chart_data
-          for r in DE-LU DE; do for f in 4169 410 4359 4387 1223 1224 1225 1226 1227 1228 4066 4067 4068 4069 4070 4071; do
-            for res in quarterhour hour; do
-            t=$(curl -s -m 20 "$B/$f/$r/index_$res.json" | jq '.timestamps[-1]' 2>/dev/null)
-            [ -z "$t" ] && { echo "$f $r $res kein Index"; continue; }
-            curl -s -m 20 "$B/$f/$r/${f}_${r}_${res}_$t.json" | jq -c "[\"$f $r $res\", $t, (.meta_data//null), (.series|length), ([.series[]|select(.[1]!=null)]|.[0],.[-1]), .series[-1]]" || echo "$f $r $res Fehler"
-            done; done; done
-          t=$(curl -s "$B/4169/DE-LU/index_day.json"); echo "day: ${t: -200}"
+          mkdir -p previous
+          git fetch -q --depth=1 origin data
+          for n in power power-history; do git show FETCH_HEAD:v1/$n.json > previous/$n.json; done
+          time node scripts/fetch-power.mjs out/v1 previous/power.json
+          jq -c '"RES", .sources, .price.days, .price.hasTomorrow, .mix.latest, .mix.days, .mix.ageMinutes, (.mix.hourly|map_values(length))' out/v1/power.json
+          time node scripts/fetch-power-history.mjs out/v1 previous/power-history.json

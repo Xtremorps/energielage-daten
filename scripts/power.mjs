@@ -1,7 +1,7 @@
 // Umwandlung der Energy-Charts-Antworten (Fraunhofer ISE) in power.json.
 // Ohne Netzwerk, damit testbar.
 
-import { berlinDate, mean, round, sum } from './lib/util.mjs';
+import { addDays, berlinDate, mean, round, sum } from './lib/util.mjs';
 
 export const EC_BASE = 'https://api.energy-charts.info';
 
@@ -84,12 +84,11 @@ export function assertPrices(v) {
   if (bad.length) throw new Error(`Unplausible Strompreise: ${bad.slice(0, 3).join(', ')} €/MWh`);
 }
 
-/** Baut power.json. price und publicPower sind Pflicht, der Rest ist optional (null bei Ausfall). */
-export function buildPowerFile({ price, publicPower, cbpf = null, signal = null, co2 = null, now = new Date() }) {
-  const today = berlinDate(now);
-  const nowS = Math.floor(now.getTime() / 1000);
+const PRICE_VIA_EC = 'Bundesnetzagentur | SMARD.de (Day-Ahead-Preise via Energy-Charts)';
 
-  // --- Preis
+/** Wertet Preise aus. Wirft, wenn für heute keine vorliegen. */
+export function buildPrice(price, now = new Date()) {
+  const today = berlinDate(now);
   const p = parseV2(price);
   const pv = p.values.day_ahead_price ?? [];
   if (!p.t.length || !pv.some((x) => x !== null)) throw new Error('Keine Strompreise erhalten.');
@@ -97,9 +96,34 @@ export function buildPowerFile({ price, publicPower, cbpf = null, signal = null,
   const days = [...new Set(p.t.map((ts) => berlinDate(new Date(ts * 1000))))];
   const priceDays = days.map((d) => priceDay(d, p.t, pv)).filter(Boolean);
   if (!priceDays.some((d) => d.date === today)) throw new Error(`Kein Strompreis für heute (${today}).`);
+  return {
+    unit: '€/MWh',
+    intervalMin: p.intervalMin ?? 15,
+    t: p.t,
+    v: pv.map((x) => round(x, 2)),
+    days: priceDays,
+    hasTomorrow: priceDays.some((d) => d.date > today && d.slots >= 90),
+    license: p.license,
+  };
+}
 
-  // --- Strommix (15 Min. -> Gruppen)
-  const pp = parseV2(publicPower);
+/** Ohne diese Reihen wäre der Strommix verfälscht (fehlende Werte zählten als 0). */
+const REQUIRED = ['load', 'wind_onshore', 'wind_offshore', 'solar'];
+
+/** Schneidet auf den letzten vollständigen Zeitpunkt zu und behält diesen Tag und den Vortag. */
+export function trimToComplete({ t, values, ...rest }) {
+  const last = t.findLastIndex((_, i) => REQUIRED.every((id) => values[id]?.[i] != null));
+  if (last < 0) throw new Error('Keine vollständigen Stromerzeugungsdaten erhalten.');
+  const firstDay = addDays(berlinDate(new Date(t[last] * 1000)), -1);
+  const first = t.findIndex((ts) => berlinDate(new Date(ts * 1000)) >= firstDay);
+  const cut = (a) => a.slice(first, last + 1);
+  return { ...rest, t: cut(t), values: Object.fromEntries(Object.entries(values).map(([id, a]) => [id, cut(a)])) };
+}
+
+/** Wertet den Strommix aus (15 Min. -> Gruppen). */
+export function buildMix(publicPower, now = new Date()) {
+  const nowS = Math.floor(now.getTime() / 1000);
+  const pp = trimToComplete(parseV2(publicPower));
   const groupVals = {};
   for (const g of MIX_GROUPS) {
     const present = g.parts.filter((id) => pp.values[id]);
@@ -109,18 +133,20 @@ export function buildPowerFile({ price, publicPower, cbpf = null, signal = null,
       return parts.every((x) => x === null) ? null : sum(parts);
     });
   }
-  const load = pp.values.load ?? [];
-  const lastIdx = load.findLastIndex((x) => x !== null);
-  if (lastIdx < 0) throw new Error('Keine Stromerzeugungsdaten erhalten.');
+  const load = pp.values.load;
+  const lastIdx = load.length - 1;
   const badLoad = load.filter((x) => x !== null && (x < 15_000 || x > 120_000));
   if (badLoad.length) throw new Error(`Unplausible Last: ${badLoad[0]} MW`);
 
+  // SMARD liefert Residuallast und EE-Anteil nicht mit: dann selbst berechnen
+  const renIds = MIX_GROUPS.filter((g) => g.renewable).flatMap((g) => g.parts).filter((id) => pp.values[id]);
+  const derive = (fn) => pp.t.map((_, i) => (REQUIRED.every((id) => pp.values[id][i] !== null) ? fn(i) : null));
   const extra = {
     load,
-    residualLoad: pp.values.residual_load ?? [],
+    residualLoad: pp.values.residual_load ?? derive((i) => load[i] - pp.values.wind_onshore[i] - pp.values.wind_offshore[i] - pp.values.solar[i]),
     netImport: pp.values.cross_border_electricity_trading ?? [],
     pumping: pp.values.hydro_pumped_storage_consumption ?? [],
-    renShare: pp.values.renewable_share_of_load ?? [],
+    renShare: pp.values.renewable_share_of_load ?? derive((i) => (sum(renIds.map((id) => pp.values[id][i])) / load[i]) * 100),
   };
   const hourly = toHourly(pp.t, { ...groupVals, ...extra });
   const lastHour = hourly.load.findLastIndex((x) => x !== null);
@@ -147,7 +173,7 @@ export function buildPowerFile({ price, publicPower, cbpf = null, signal = null,
       renewableGWh: round(ren, 1),
       renewableShareOfGenerationPct: round((ren / total) * 100, 1),
       renewableShareOfLoadPct: round((ren / loadGWh) * 100, 1),
-      netImportGWh: round(sum(idx.map((i) => extra.netImport[i])) * step / 1000, 1),
+      netImportGWh: idx.every((i) => extra.netImport[i] == null) ? null : round(sum(idx.map((i) => extra.netImport[i])) * step / 1000, 1),
     };
   };
   const mixDays = [...new Set(pp.t.map((ts) => berlinDate(new Date(ts * 1000))))].map(energyFor).filter(Boolean);
@@ -161,6 +187,40 @@ export function buildPowerFile({ price, publicPower, cbpf = null, signal = null,
     renewableShareOfLoadPct: round(extra.renShare[lastIdx], 1),
   };
 
+  return {
+    license: pp.license,
+    mix: {
+      groups: groups.map(({ id, name, renewable }) => ({ id, name, renewable })),
+      hourly: {
+        t: hourly.t.slice(0, lastHour + 1),
+        ...Object.fromEntries(groups.map((g) => [g.id, cut(hourly[g.id])])),
+        load: cut(hourly.load),
+        residualLoad: cut(hourly.residualLoad),
+        netImport: cut(hourly.netImport),
+        pumping: cut(hourly.pumping),
+        renShare: hourly.renShare.slice(0, lastHour + 1).map((x) => round(x, 1)),
+      },
+      latest,
+      days: mixDays,
+      ageMinutes: Math.round((nowS - pp.t[lastIdx]) / 60),
+    },
+  };
+}
+
+/** Baut power.json. price und publicPower sind Pflicht, der Rest ist optional (null bei Ausfall). */
+export function buildPowerFile({ price, publicPower, now = new Date(), ...optional }) {
+  const { mix, license } = buildMix(publicPower, now);
+  return assemblePowerFile({
+    price: buildPrice(price, now),
+    mix,
+    sources: [{ name: 'Energy-Charts (Fraunhofer ISE)', url: 'https://energy-charts.info', license }, { name: PRICE_VIA_EC }],
+    now,
+    ...optional,
+  });
+}
+
+/** Setzt fertig ausgewerteten Preis und Strommix mit den optionalen Teilen zusammen. */
+export function assemblePowerFile({ price, mix, sources, cbpf = null, signal = null, co2 = null, now = new Date() }) {
   // --- Grenzüberschreitende Flüsse
   let flows = null;
   if (cbpf) {
@@ -226,34 +286,9 @@ export function buildPowerFile({ price, publicPower, cbpf = null, signal = null,
   return {
     schemaVersion: 1,
     generatedAt: now.toISOString(),
-    sources: [
-      { name: 'Energy-Charts (Fraunhofer ISE)', url: 'https://energy-charts.info', license: pp.license },
-      { name: 'Bundesnetzagentur | SMARD.de (Day-Ahead-Preise via Energy-Charts)', url: 'https://www.smard.de', license: p.license },
-    ],
-    price: {
-      unit: '€/MWh',
-      intervalMin: p.intervalMin ?? 15,
-      t: p.t,
-      v: pv.map((x) => round(x, 2)),
-      days: priceDays,
-      hasTomorrow: priceDays.some((d) => d.date > today && d.slots >= 90),
-      license: p.license,
-    },
-    mix: {
-      groups: groups.map(({ id, name, renewable }) => ({ id, name, renewable })),
-      hourly: {
-        t: hourly.t.slice(0, lastHour + 1),
-        ...Object.fromEntries(groups.map((g) => [g.id, cut(hourly[g.id])])),
-        load: cut(hourly.load),
-        residualLoad: cut(hourly.residualLoad),
-        netImport: cut(hourly.netImport),
-        pumping: cut(hourly.pumping),
-        renShare: hourly.renShare.slice(0, lastHour + 1).map((x) => round(x, 1)),
-      },
-      latest,
-      days: mixDays,
-      ageMinutes: Math.round((nowS - pp.t[lastIdx]) / 60),
-    },
+    sources: sources.map((q) => ({ url: 'https://www.smard.de', license: price.license, ...q })),
+    price,
+    mix,
     flows,
     signal: sig,
     co2: co2Out,
