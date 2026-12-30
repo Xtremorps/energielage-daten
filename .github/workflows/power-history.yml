@@ -23,7 +23,10 @@ jobs:
         with:
           node-version: 22
       - name: Verlauf abrufen und prüfen
-        run: node scripts/fetch-power-history.mjs out/v1
+        run: |
+          mkdir -p previous
+          git fetch -q --depth=1 origin data && git show FETCH_HEAD:v1/power-history.json > previous/power-history.json || true
+          node scripts/fetch-power-history.mjs out/v1 previous/power-history.json
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
         run: |
           scripts/publish.sh "Strom-Verlauf: $(date -u +%Y-%m-%d)" power-history.json

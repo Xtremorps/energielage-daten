@@ -24,7 +24,10 @@ jobs:
         with:
           node-version: 22
       - name: Stromdaten abrufen und prüfen
-        run: node scripts/fetch-power.mjs out/v1
+        run: |
+          mkdir -p previous
+          git fetch -q --depth=1 origin data && git show FETCH_HEAD:v1/power.json > previous/power.json || true
+          node scripts/fetch-power.mjs out/v1 previous/power.json
       - name: Auf Branch "data" veröffentlichen (nur bei Änderung)
         run: |
           scripts/publish.sh "Strom: $(date -u +%Y-%m-%dT%H:%MZ)" power.json
