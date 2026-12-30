@@ -11,6 +11,9 @@ Plausibilität und legen sie im Branch `data` ab. GitHub Pages stellt sie bereit
 | [`v1/power.json`](https://xtremorps.github.io/energielage-daten/v1/power.json) | Day-Ahead-Preis (15 Min., gestern bis morgen), Strommix, Last, Import/Export je Nachbarland, Ökostrom-Ampel, CO₂-Intensität | „Daten – Strom“, alle 30 Min. |
 | [`v1/power-history.json`](https://xtremorps.github.io/energielage-daten/v1/power-history.json) | Tagesmittel Strompreis (400 Tage), Ökostromanteil je Tag, installierte Leistung seit 2010 | „Daten – Strom-Verlauf“, täglich |
 
+Den 30-Minuten-Takt gibt der Workflow „Takt“ vor, weil GitHub Zeitpläne oft Stunden zu spät ausführt. Er braucht
+die Umgebung `takt-30-min` mit einem Wait timer von 30 Minuten (Settings → Environments).
+
 Der Branch `data` enthält immer nur einen Commit (wird bei jeder Änderung ersetzt),
 damit das Repository nicht wächst. Hier liegt nur der Daten-Job, nicht der Code der
 App. API-Schlüssel sind ausschließlich GitHub Secrets ([Einrichtung](docs/agsi-schluessel.md)).
